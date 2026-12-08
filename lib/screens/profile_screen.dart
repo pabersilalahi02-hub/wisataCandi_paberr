@@ -1,5 +1,9 @@
+import 'dart:io';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:provider/provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import '../providers/favorite_provider.dart';
 import '../providers/auth_provider.dart';
 import 'sign_in_screen.dart';
@@ -12,7 +16,69 @@ class ProfileScreen extends StatefulWidget {
 }
 
 class _ProfileScreenState extends State<ProfileScreen> {
+  String _imageFile = '';
+  final picker = ImagePicker();
   String fullName = 'al';
+
+  @override
+  void initState() {
+    super.initState();
+    _loadProfileImage();
+  }
+
+  Future<void> _loadProfileImage() async {
+    final prefs = await SharedPreferences.getInstance();
+    setState(() {
+      _imageFile = prefs.getString('profile_image_path') ?? '';
+    });
+  }
+
+  Future<void> _getImage(ImageSource source) async {
+    final pickedFile = await picker.pickImage(source: source);
+    if (pickedFile != null) {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString('profile_image_path', pickedFile.path);
+
+      setState(() {
+        _imageFile = pickedFile.path;
+      });
+    }
+  }
+
+  void _showPicker() {
+    showModalBottomSheet(
+      context: context,
+      builder: (BuildContext context) {
+        return Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const ListTile(
+              title: Text(
+                'Image Source',
+                style: TextStyle(fontWeight: FontWeight.bold),
+              ),
+            ),
+            ListTile(
+              leading: const Icon(Icons.photo_library),
+              title: const Text('Gallery'),
+              onTap: () {
+                Navigator.of(context).pop();
+                _getImage(ImageSource.gallery);
+              },
+            ),
+            ListTile(
+              leading: const Icon(Icons.photo_camera),
+              title: const Text('Camera'),
+              onTap: () {
+                Navigator.of(context).pop();
+                _getImage(ImageSource.camera);
+              },
+            ),
+          ],
+        );
+      },
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -46,14 +112,18 @@ class _ProfileScreenState extends State<ProfileScreen> {
                             border: Border.all(color: Colors.deepPurple, width: 2),
                             shape: BoxShape.circle,
                           ),
-                          child: const CircleAvatar(
+                          child: CircleAvatar(
                             radius: 50,
-                            backgroundImage: AssetImage('images/placeholder_image.png'),
+                            backgroundImage: _imageFile.isNotEmpty
+                                ? (kIsWeb
+                                    ? NetworkImage(_imageFile)
+                                    : FileImage(File(_imageFile))) as ImageProvider
+                                : const AssetImage('images/placeholder_image.png'),
                           ),
                         ),
                         if (auth.isSignedIn)
                           IconButton(
-                            onPressed: () {},
+                            onPressed: _showPicker,
                             icon: Icon(
                               Icons.camera_alt,
                               color: Colors.deepPurple[50],
@@ -144,21 +214,21 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 // Tombol Sign Out / Sign In
                 auth.isSignedIn
                     ? TextButton(
-                  onPressed: () {
-                    context.read<AuthProvider>().signOut();
-                    context.read<FavoriteProvider>().clearAll();
-                  },
-                  child: const Text('Sign Out'),
-                )
+                        onPressed: () {
+                          context.read<AuthProvider>().signOut();
+                          context.read<FavoriteProvider>().clearAll();
+                        },
+                        child: const Text('Sign Out'),
+                      )
                     : TextButton(
-                  onPressed: () {
-                    Navigator.push(
-                      context,
-                      MaterialPageRoute(builder: (context) => const SignInScreen()),
-                    );
-                  },
-                  child: const Text('Sign In'),
-                ),
+                        onPressed: () {
+                          Navigator.push(
+                            context,
+                            MaterialPageRoute(builder: (context) => const SignInScreen()),
+                          );
+                        },
+                        child: const Text('Sign In'),
+                      ),
               ],
             ),
           ),
